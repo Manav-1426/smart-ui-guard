@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { diffReports } from '../core/diff';
 import { formatAllIssuesContext, formatIssueContext } from '../core/formatContext';
 import type { Issue, ScanReport } from '../core/types';
 import { ensureContentScriptAndSend, ext } from '../shared/browser';
@@ -8,6 +9,8 @@ import {
   type HighlightItem,
   type TabChangedEvent,
 } from '../shared/messages';
+import { clearBaseline, loadBaseline, saveBaseline } from '../shared/storage';
+import { BaselineBar } from './components/BaselineBar';
 import { FilterBar, type SeverityFilter } from './components/FilterBar';
 import { Header } from './components/Header';
 import { IssueCard } from './components/IssueCard';
@@ -60,6 +63,8 @@ export function App() {
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [copiedAll, setCopiedAll] = useState(false);
   const [isFullScanning, setIsFullScanning] = useState(false);
+  const [baseline, setBaseline] = useState<ScanReport | null>(null);
+  const [onlyNew, setOnlyNew] = useState(false);
   const copyTimerRef = useRef<number | null>(null);
 
   const runScan = useCallback(async (fullPage = false) => {
@@ -106,6 +111,11 @@ export function App() {
         return;
       }
 
+      const storedBaseline = await loadBaseline(response.report.url);
+      setBaseline(storedBaseline);
+      if (!storedBaseline) {
+        setOnlyNew(false);
+      }
       setState({ kind: 'ready', report: response.report });
     } catch (error) {
       const raw = error instanceof Error ? error.message : 'Unable to scan this page.';
@@ -152,11 +162,22 @@ export function App() {
 
   const report = state.kind === 'ready' ? state.report : null;
 
+  const diff = useMemo(() => {
+    if (!report || !baseline) return null;
+    return diffReports(baseline, report);
+  }, [report, baseline]);
+
   const filteredIssues = useMemo(() => {
     if (!report) return [];
-    if (filter === 'all') return report.issues;
-    return report.issues.filter((issue) => issue.severity === filter);
-  }, [report, filter]);
+    let list = report.issues;
+    if (onlyNew && diff) {
+      list = list.filter((issue) => diff.newIssueIds.has(issue.id));
+    }
+    if (filter !== 'all') {
+      list = list.filter((issue) => issue.severity === filter);
+    }
+    return list;
+  }, [report, filter, onlyNew, diff]);
 
   const sendHighlight = useCallback(
     async (issue: Issue, scroll: boolean) => {
@@ -246,6 +267,20 @@ export function App() {
     }
   }, [report]);
 
+  const handleSaveBaseline = useCallback(async () => {
+    if (!report) return;
+    await saveBaseline(report);
+    setBaseline(report);
+    setOnlyNew(false);
+  }, [report]);
+
+  const handleClearBaseline = useCallback(async () => {
+    if (!report) return;
+    await clearBaseline(report.url);
+    setBaseline(null);
+    setOnlyNew(false);
+  }, [report]);
+
   return (
     <div className="app">
       <Header
@@ -256,6 +291,20 @@ export function App() {
         onScan={() => void runScan(false)}
         onFullScan={() => void runScan(true)}
       />
+
+      {report && (
+        <BaselineBar
+          diff={diff}
+          onlyNew={onlyNew}
+          onToggleOnlyNew={() => {
+            setOnlyNew((prev) => !prev);
+            setShowAllHighlights(false);
+            void clearHighlights();
+          }}
+          onSaveBaseline={() => void handleSaveBaseline()}
+          onClearBaseline={() => void handleClearBaseline()}
+        />
+      )}
 
       {report && (
         <FilterBar
@@ -315,8 +364,11 @@ export function App() {
 
         {report && filteredIssues.length === 0 && (
           <EmptyCleanView
-            hasFilter={filter !== 'all' && report.summary.total > 0}
-            onClearFilter={() => setFilter('all')}
+            hasFilter={(filter !== 'all' || onlyNew) && report.summary.total > 0}
+            onClearFilter={() => {
+              setFilter('all');
+              setOnlyNew(false);
+            }}
           />
         )}
 
@@ -327,6 +379,7 @@ export function App() {
               issue={issue}
               expanded={expandedId === issue.id}
               copied={copiedId === issue.id}
+              isNew={Boolean(diff?.newIssueIds.has(issue.id))}
               onToggleExpand={() => {
                 const next = expandedId === issue.id ? null : issue.id;
                 setExpandedId(next);

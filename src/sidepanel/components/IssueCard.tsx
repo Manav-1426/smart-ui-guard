@@ -4,6 +4,7 @@ interface IssueCardProps {
   issue: Issue;
   expanded: boolean;
   copied: boolean;
+  isNew?: boolean;
   onToggleExpand: () => void;
   onHoverStart: () => void;
   onHoverEnd: () => void;
@@ -14,6 +15,7 @@ export function IssueCard({
   issue,
   expanded,
   copied,
+  isNew = false,
   onToggleExpand,
   onHoverStart,
   onHoverEnd,
@@ -32,7 +34,10 @@ export function IssueCard({
         aria-expanded={expanded}
       >
         <div className="card-row">
-          <span className={`badge ${issue.severity}`}>{issue.severity}</span>
+          <span className="badge-group">
+            <span className={`badge ${issue.severity}`}>{issue.severity}</span>
+            {isNew && <span className="badge new-flag">New</span>}
+          </span>
           <span className="rule-tag">{RULE_LABELS[issue.ruleId]}</span>
         </div>
         <h2 className="card-title">{issue.title}</h2>

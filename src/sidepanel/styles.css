@@ -223,6 +223,107 @@ button:focus-visible {
   white-space: nowrap;
 }
 
+/* Baseline bar */
+.baseline-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 12px;
+  background: var(--surface-subtle);
+  border-bottom: 1px solid var(--border);
+  font-size: 11px;
+}
+
+.baseline-bar.active {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.baseline-label {
+  color: var(--text-subtle);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.baseline-top,
+.baseline-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.baseline-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.diff-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.diff-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.diff-chip.new {
+  background: var(--high-soft);
+  color: var(--high-text);
+}
+
+.diff-chip.clean {
+  background: var(--ok-soft);
+  color: var(--ok-text);
+}
+
+.diff-chip.fixed {
+  background: var(--ok-soft);
+  color: var(--ok-text);
+}
+
+.diff-chip.same {
+  background: var(--surface);
+  color: var(--text-subtle);
+  border: 1px solid var(--border);
+}
+
+.baseline-time {
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--text-subtle);
+  white-space: nowrap;
+}
+
+.mini-btn.toggle-on {
+  border-color: var(--high);
+  background: var(--high-soft);
+  color: var(--high-text);
+}
+
+.badge-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.badge.new-flag {
+  background: var(--high);
+  color: #ffffff;
+}
+
 /* Filter bar */
 .filter-bar {
   display: flex;
