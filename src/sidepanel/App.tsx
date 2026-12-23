@@ -1,0 +1,336 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { formatAllIssuesContext, formatIssueContext } from '../core/formatContext';
+import type { Issue, ScanReport } from '../core/types';
+import { ensureContentScriptAndSend, ext } from '../shared/browser';
+import {
+  isRestrictedUrl,
+  type ContentResponse,
+  type HighlightItem,
+  type TabChangedEvent,
+} from '../shared/messages';
+import { FilterBar, type SeverityFilter } from './components/FilterBar';
+import { Header } from './components/Header';
+import { IssueCard } from './components/IssueCard';
+import { EmptyCleanView, ErrorView, LoadingView } from './components/StatusView';
+
+type ViewState =
+  | { kind: 'loading' }
+  | { kind: 'restricted'; reason: string; hint?: string }
+  | { kind: 'error'; message: string; hint?: string }
+  | { kind: 'ready'; report: ScanReport };
+
+const NOTICE_TITLES = {
+  'canvas-heavy': 'Canvas Viewer Detected',
+  'pdf-embed': 'PDF Viewer Detected',
+  'cross-origin-iframe': 'Cross-Origin Frame Detected',
+} as const;
+
+async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    const textarea = document.createElement('textarea');
+    textarea.value = text;
+    textarea.style.position = 'fixed';
+    textarea.style.opacity = '0';
+    document.body.appendChild(textarea);
+    textarea.select();
+    const ok = document.execCommand('copy');
+    textarea.remove();
+    return ok;
+  }
+}
+
+function toHighlightItem(issue: Issue): HighlightItem {
+  return {
+    selector: issue.selector,
+    severity: issue.severity,
+    label: `${issue.severity.toUpperCase()} · ${issue.ruleId}`,
+  };
+}
+
+export function App() {
+  const [state, setState] = useState<ViewState>({ kind: 'loading' });
+  const [activeUrl, setActiveUrl] = useState('');
+  const [activeTabId, setActiveTabId] = useState<number | null>(null);
+  const [filter, setFilter] = useState<SeverityFilter>('all');
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [showAllHighlights, setShowAllHighlights] = useState(false);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [copiedAll, setCopiedAll] = useState(false);
+  const copyTimerRef = useRef<number | null>(null);
+
+  const runScan = useCallback(async () => {
+    setState({ kind: 'loading' });
+    setExpandedId(null);
+    setShowAllHighlights(false);
+    let resolvedUrl = '';
+
+    try {
+      const tabs = await ext.tabs.query({ active: true, currentWindow: true });
+      const tab = tabs[0];
+      resolvedUrl = tab?.url ?? '';
+      setActiveUrl(resolvedUrl);
+      setActiveTabId(tab?.id ?? null);
+
+      const check = isRestrictedUrl(resolvedUrl);
+      if (check.restricted) {
+        setState({
+          kind: 'restricted',
+          reason: check.reason ?? 'This page cannot be inspected.',
+          hint: resolvedUrl.startsWith('about:') || resolvedUrl.startsWith('chrome:')
+            ? 'Try opening any localhost app, website, or local .html file.'
+            : undefined,
+        });
+        return;
+      }
+
+      if (tab?.id === undefined) {
+        setState({ kind: 'error', message: 'Could not find an active browser tab.' });
+        return;
+      }
+
+      const response = await ensureContentScriptAndSend<ContentResponse>(tab.id, {
+        type: 'SUG_SCAN',
+      });
+
+      if (!response || !response.ok || !response.report) {
+        setState({
+          kind: 'error',
+          message: response && !response.ok ? response.error : 'Scanner returned an empty response.',
+        });
+        return;
+      }
+
+      setState({ kind: 'ready', report: response.report });
+    } catch (error) {
+      const raw = error instanceof Error ? error.message : 'Unable to scan this page.';
+      const isFileUrl = resolvedUrl.startsWith('file://');
+      setState({
+        kind: 'error',
+        message: raw,
+        hint: isFileUrl
+          ? 'Enable "Allow access to file URLs" for Smart UI Regression Guard in your browser extension settings, then retry.'
+          : 'Reload the tab once if it was open before loading the extension.',
+      });
+    }
+  }, []);
+
+  useEffect(() => {
+    void runScan();
+  }, []);
+
+  useEffect(() => {
+    const listener = (message: unknown) => {
+      if (
+        typeof message === 'object' &&
+        message !== null &&
+        (message as TabChangedEvent).type === 'SUG_TAB_CHANGED'
+      ) {
+        void runScan();
+      }
+    };
+    ext.runtime.onMessage.addListener(listener);
+    return () => {
+      ext.runtime.onMessage.removeListener(listener);
+    };
+  }, [runScan]);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
+
+  const report = state.kind === 'ready' ? state.report : null;
+
+  const filteredIssues = useMemo(() => {
+    if (!report) return [];
+    if (filter === 'all') return report.issues;
+    return report.issues.filter((issue) => issue.severity === filter);
+  }, [report, filter]);
+
+  const sendHighlight = useCallback(
+    async (issue: Issue, scroll: boolean) => {
+      if (activeTabId === null) return;
+      try {
+        await ext.tabs.sendMessage(activeTabId, {
+          type: 'SUG_HIGHLIGHT',
+          item: toHighlightItem(issue),
+          scroll,
+        });
+      } catch {
+        // Ignore transient disconnect when tab reloads.
+      }
+    },
+    [activeTabId],
+  );
+
+  const clearHighlights = useCallback(async () => {
+    if (activeTabId === null) return;
+    try {
+      await ext.tabs.sendMessage(activeTabId, { type: 'SUG_CLEAR_HIGHLIGHTS' });
+    } catch {
+      // Ignore if tab navigated away.
+    }
+  }, [activeTabId]);
+
+  const handleHoverEnd = useCallback(() => {
+    if (showAllHighlights && activeTabId !== null) {
+      void ext.tabs.sendMessage(activeTabId, {
+        type: 'SUG_HIGHLIGHT_ALL',
+        items: filteredIssues.map(toHighlightItem),
+      });
+      return;
+    }
+    if (expandedId && report) {
+      const selected = report.issues.find((i) => i.id === expandedId);
+      if (selected) {
+        void sendHighlight(selected, false);
+        return;
+      }
+    }
+    void clearHighlights();
+  }, [showAllHighlights, activeTabId, filteredIssues, expandedId, report, sendHighlight, clearHighlights]);
+
+  const handleToggleHighlights = useCallback(async () => {
+    if (activeTabId === null) return;
+    if (showAllHighlights) {
+      setShowAllHighlights(false);
+      await clearHighlights();
+      return;
+    }
+    setShowAllHighlights(true);
+    try {
+      await ext.tabs.sendMessage(activeTabId, {
+        type: 'SUG_HIGHLIGHT_ALL',
+        items: filteredIssues.map(toHighlightItem),
+      });
+    } catch {
+      setShowAllHighlights(false);
+    }
+  }, [activeTabId, showAllHighlights, filteredIssues, clearHighlights]);
+
+  const handleCopySingle = useCallback(
+    async (issue: Issue) => {
+      if (!report) return;
+      const md = formatIssueContext(issue, report);
+      const ok = await copyText(md);
+      if (ok) {
+        setCopiedId(issue.id);
+        setCopiedAll(false);
+        if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+        copyTimerRef.current = window.setTimeout(() => setCopiedId(null), 1600);
+      }
+    },
+    [report],
+  );
+
+  const handleCopyAll = useCallback(async () => {
+    if (!report) return;
+    const md = formatAllIssuesContext(report);
+    const ok = await copyText(md);
+    if (ok) {
+      setCopiedAll(true);
+      setCopiedId(null);
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = window.setTimeout(() => setCopiedAll(false), 1600);
+    }
+  }, [report]);
+
+  return (
+    <div className="app">
+      <Header
+        url={report?.url ?? activeUrl}
+        report={report}
+        scanning={state.kind === 'loading'}
+        onScan={() => void runScan()}
+      />
+
+      {report && (
+        <FilterBar
+          summary={report.summary}
+          filter={filter}
+          onFilterChange={(next) => {
+            setFilter(next);
+            setShowAllHighlights(false);
+            void clearHighlights();
+          }}
+          showAllHighlights={showAllHighlights}
+          onToggleHighlights={() => void handleToggleHighlights()}
+          copiedAll={copiedAll}
+          onCopyAll={() => void handleCopyAll()}
+          disabled={false}
+        />
+      )}
+
+      {report && report.notices.length > 0 && (
+        <section className="notices" aria-label="Surface limitations">
+          {report.notices.map((notice) => (
+            <div key={notice.kind} className="notice">
+              <strong>{NOTICE_TITLES[notice.kind]}</strong>
+              {notice.message}
+            </div>
+          ))}
+        </section>
+      )}
+
+      <main className="content">
+        {state.kind === 'loading' && <LoadingView />}
+
+        {state.kind === 'restricted' && (
+          <ErrorView
+            title="Page cannot be scanned"
+            message={state.reason}
+            hint={state.hint}
+          />
+        )}
+
+        {state.kind === 'error' && (
+          <ErrorView
+            title="Scan failed"
+            message={state.message}
+            hint={state.hint}
+            onRetry={() => void runScan()}
+          />
+        )}
+
+        {report && filteredIssues.length === 0 && (
+          <EmptyCleanView
+            hasFilter={filter !== 'all' && report.summary.total > 0}
+            onClearFilter={() => setFilter('all')}
+          />
+        )}
+
+        {report &&
+          filteredIssues.map((issue) => (
+            <IssueCard
+              key={issue.id}
+              issue={issue}
+              expanded={expandedId === issue.id}
+              copied={copiedId === issue.id}
+              onToggleExpand={() => {
+                const next = expandedId === issue.id ? null : issue.id;
+                setExpandedId(next);
+                if (next) {
+                  void sendHighlight(issue, true);
+                } else if (!showAllHighlights) {
+                  void clearHighlights();
+                }
+              }}
+              onHoverStart={() => void sendHighlight(issue, false)}
+              onHoverEnd={handleHoverEnd}
+              onCopyFix={() => void handleCopySingle(issue)}
+            />
+          ))}
+      </main>
+
+      <footer className="footer-hint">
+        Hover an issue to highlight · Click to scroll &amp; inspect
+      </footer>
+    </div>
+  );
+}
