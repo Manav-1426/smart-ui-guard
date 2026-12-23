@@ -227,4 +227,24 @@ describe('core rule engine', () => {
 
     expect(touchTargetsRule.run(makeCtx(1280, 800))).toHaveLength(0);
   });
+
+  it('touch-target: resolves hit rect inside open Shadow DOM custom elements', () => {
+    document.body.innerHTML = `
+      <a id="wc-link" href="/@channel" style="display: inline;">
+        <span id="wc-host"></span>
+      </a>
+    `;
+    const link = document.getElementById('wc-link')!;
+    const host = document.getElementById('wc-host')!;
+    const shadow = host.attachShadow({ mode: 'open' });
+    const innerImg = document.createElement('img');
+    innerImg.src = 'https://example.com/avatar.png';
+    shadow.appendChild(innerImg);
+
+    stubRect(link, makeRect(10, 40, 32, 12));
+    stubRect(host, makeRect(10, 40, 0, 0));
+    stubRect(innerImg, makeRect(10, 34, 24, 24));
+
+    expect(touchTargetsRule.run(makeCtx(1280, 800))).toHaveLength(0);
+  });
 });

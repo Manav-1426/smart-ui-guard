@@ -295,13 +295,30 @@ export function getEffectiveHitRect(el: Element, win: Window): DOMRect {
   let right = own.right;
   let bottom = own.bottom;
 
-  for (const child of Array.from(el.querySelectorAll('*'))) {
+  const stack: Element[] = Array.from(el.children);
+  let visited = 0;
+
+  while (stack.length > 0 && visited < 40) {
+    const child = stack.pop();
+    if (!child) continue;
+    visited += 1;
+
     const cRect = child.getBoundingClientRect();
-    if (cRect.width <= 0 || cRect.height <= 0) continue;
-    left = Math.min(left, cRect.left);
-    top = Math.min(top, cRect.top);
-    right = Math.max(right, cRect.right);
-    bottom = Math.max(bottom, cRect.bottom);
+    if (cRect.width > 0 && cRect.height > 0) {
+      left = Math.min(left, cRect.left);
+      top = Math.min(top, cRect.top);
+      right = Math.max(right, cRect.right);
+      bottom = Math.max(bottom, cRect.bottom);
+    }
+
+    for (const nested of Array.from(child.children)) {
+      stack.push(nested);
+    }
+    if (child.shadowRoot) {
+      for (const shadowChild of Array.from(child.shadowRoot.children)) {
+        stack.push(shadowChild);
+      }
+    }
   }
 
   const width = right - left;
