@@ -114,7 +114,7 @@ export const collisionRule: GuardRule = {
         if (!overlap) continue;
 
         const minArea = Math.min(a.area, b.area);
-        const overlapRatio = minArea > 0 ? overlap.area / minArea : 0;
+        const overlapRatio = minArea > 0 ? Math.min(1, overlap.area / minArea) : 0;
         if (overlapRatio < 0.12) continue;
 
         const selA = buildSelector(a.el);

@@ -19,7 +19,8 @@ export const overflowRule: GuardRule = {
     const docEl = ctx.doc.documentElement;
     const viewportW = ctx.viewport.width;
 
-    const pageOverflowPx = Math.round(docEl.scrollWidth - viewportW);
+    const scrollWidthPx = Math.round(docEl.scrollWidth);
+    const pageOverflowPx = scrollWidthPx - viewportW;
     if (pageOverflowPx > 1) {
       let culprit: Element | null = null;
       let maxRightOverflow = 0;
@@ -43,12 +44,12 @@ export const overflowRule: GuardRule = {
         ruleId: 'overflow',
         severity: pageOverflowPx >= 20 ? 'high' : 'medium',
         title: 'Horizontal page overflow',
-        summary: `Page content is ${pageOverflowPx}px wider than the ${viewportW}px viewport (scrollWidth: ${Math.round(docEl.scrollWidth)}px).`,
+        summary: `Page content is ${pageOverflowPx}px wider than the ${viewportW}px viewport (scrollWidth: ${scrollWidthPx}px).`,
         selector,
         htmlSnippet: truncateHtmlSnippet(targetEl),
         metrics: {
           overflowPx: pageOverflowPx,
-          scrollWidthPx: Math.round(docEl.scrollWidth),
+          scrollWidthPx,
           viewportWidthPx: viewportW,
           culpritRightOverflowPx: Math.round(maxRightOverflow),
         },
@@ -80,8 +81,12 @@ export const overflowRule: GuardRule = {
       const isEllipsis = style.textOverflow === 'ellipsis' && style.whiteSpace === 'nowrap';
       const isClamped = isLineClamped(el, ctx.win);
 
-      const horizClipPx = clipsX ? Math.round(el.scrollWidth - el.clientWidth) : 0;
-      const vertClipPx = clipsY ? Math.round(el.scrollHeight - el.clientHeight) : 0;
+      const scrollWidthPx = Math.round(el.scrollWidth);
+      const clientWidthPx = Math.round(el.clientWidth);
+      const scrollHeightPx = Math.round(el.scrollHeight);
+      const clientHeightPx = Math.round(el.clientHeight);
+      const horizClipPx = clipsX ? scrollWidthPx - clientWidthPx : 0;
+      const vertClipPx = clipsY ? scrollHeightPx - clientHeightPx : 0;
 
       if (horizClipPx > 3 && hasTextContent && !isEllipsis && !isClamped && (isTextOrControl || horizClipPx > 12)) {
         const selector = buildSelector(el);
@@ -95,8 +100,8 @@ export const overflowRule: GuardRule = {
           htmlSnippet: truncateHtmlSnippet(el),
           metrics: {
             clippedPx: horizClipPx,
-            scrollWidthPx: Math.round(el.scrollWidth),
-            clientWidthPx: Math.round(el.clientWidth),
+            scrollWidthPx,
+            clientWidthPx,
             overflowX: style.overflowX,
           },
           fixDirection:
@@ -115,8 +120,8 @@ export const overflowRule: GuardRule = {
           htmlSnippet: truncateHtmlSnippet(el),
           metrics: {
             clippedPx: vertClipPx,
-            scrollHeightPx: Math.round(el.scrollHeight),
-            clientHeightPx: Math.round(el.clientHeight),
+            scrollHeightPx,
+            clientHeightPx,
             overflowY: style.overflowY,
           },
           fixDirection:

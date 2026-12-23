@@ -61,7 +61,8 @@ export const contrastRule: GuardRule = {
       if (seen.has(selector)) continue;
       seen.add(selector);
 
-      const roundedRatio = Math.round(ratio * 100) / 100;
+      // Floor to 2 decimals so a failing ratio (e.g. 4.496) never displays as 4.5.
+      const displayRatio = Math.floor(ratio * 100) / 100;
       const severity = ratio < 2.8 ? 'high' : failsAA ? 'medium' : 'low';
       const targetLevel = failsAA ? 'AA' : 'AAA';
       const required = failsAA ? aaThreshold : aaaThreshold;
@@ -73,12 +74,12 @@ export const contrastRule: GuardRule = {
         id: makeIssueId('contrast', issues.length, selector),
         ruleId: 'contrast',
         severity,
-        title: `Low text contrast (${roundedRatio}:1, WCAG ${targetLevel})`,
-        summary: `"${snippetText}" has ${roundedRatio}:1 contrast against ${formatColor(bgInfo.color)} (needs ≥ ${required}:1 for ${large ? 'large' : 'normal'} text).`,
+        title: `Low text contrast (${displayRatio}:1, WCAG ${targetLevel})`,
+        summary: `"${snippetText}" has ${displayRatio}:1 contrast against ${formatColor(bgInfo.color)} (needs ≥ ${required}:1 for ${large ? 'large' : 'normal'} text).`,
         selector,
         htmlSnippet: truncateHtmlSnippet(el),
         metrics: {
-          contrastRatio: roundedRatio,
+          contrastRatio: displayRatio,
           requiredRatio: required,
           wcagLevel: targetLevel,
           foreground: formatColor(fg),

@@ -247,4 +247,29 @@ describe('core rule engine', () => {
 
     expect(touchTargetsRule.run(makeCtx(1280, 800))).toHaveLength(0);
   });
+
+  it('math invariants: overlap area matches rounded sides and contrast fails strictly below threshold', () => {
+    document.body.innerHTML = `
+      <div id="a">Block A</div>
+      <div id="b">Block B</div>
+      <div style="background-color: rgb(255, 255, 255);">
+        <p id="edge-contrast" style="color: rgb(118, 118, 118); font-size: 14px;">Edge case text</p>
+      </div>
+    `;
+    stubRect(document.getElementById('a')!, makeRect(10.2, 20.4, 150.6, 40.3));
+    stubRect(document.getElementById('b')!, makeRect(50.1, 45.7, 150.4, 40.2));
+    stubRect(document.getElementById('edge-contrast')!, makeRect(0, 100, 180, 20));
+
+    const collisions = collisionRule.run(makeCtx());
+    expect(collisions).toHaveLength(1);
+    const w = Number(collisions[0].metrics.overlapWidthPx);
+    const h = Number(collisions[0].metrics.overlapHeightPx);
+    const area = Number(collisions[0].metrics.overlapAreaPx2);
+    expect(w * h).toBe(area);
+
+    const contrasts = contrastRule.run(makeCtx());
+    for (const issue of contrasts) {
+      expect(Number(issue.metrics.contrastRatio)).toBeLessThan(Number(issue.metrics.requiredRatio));
+    }
+  });
 });

@@ -178,10 +178,12 @@ export function rectsOverlap(a: DOMRect, b: DOMRect, minPx = 3): OverlapResult |
   if (width < minPx || height < minPx) {
     return null;
   }
+  const roundedW = Math.round(width);
+  const roundedH = Math.round(height);
   return {
-    width: Math.round(width),
-    height: Math.round(height),
-    area: Math.round(width * height),
+    width: roundedW,
+    height: roundedH,
+    area: roundedW * roundedH,
   };
 }
 
