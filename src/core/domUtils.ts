@@ -297,12 +297,12 @@ export function getEffectiveHitRect(el: Element, win: Window): DOMRect {
   let right = own.right;
   let bottom = own.bottom;
 
-  const stack: Element[] = Array.from(el.children);
+  const queue: Element[] = Array.from(el.children);
+  let head = 0;
   let visited = 0;
 
-  while (stack.length > 0 && visited < 40) {
-    const child = stack.pop();
-    if (!child) continue;
+  while (head < queue.length && visited < 40) {
+    const child = queue[head++];
     visited += 1;
 
     const cStyle = win.getComputedStyle(child);
@@ -310,8 +310,11 @@ export function getEffectiveHitRect(el: Element, win: Window): DOMRect {
       continue;
     }
 
-    const isHiddenBox = cStyle.visibility === 'hidden' || cStyle.visibility === 'collapse';
-    if (!isHiddenBox) {
+    const isNonHitBox =
+      cStyle.visibility === 'hidden' ||
+      cStyle.visibility === 'collapse' ||
+      cStyle.pointerEvents === 'none';
+    if (!isNonHitBox) {
       const cRect = child.getBoundingClientRect();
       if (cRect.width > 0 && cRect.height > 0) {
         left = Math.min(left, cRect.left);
@@ -322,11 +325,11 @@ export function getEffectiveHitRect(el: Element, win: Window): DOMRect {
     }
 
     for (const nested of Array.from(child.children)) {
-      stack.push(nested);
+      queue.push(nested);
     }
     if (child.shadowRoot) {
       for (const shadowChild of Array.from(child.shadowRoot.children)) {
-        stack.push(shadowChild);
+        queue.push(shadowChild);
       }
     }
   }
