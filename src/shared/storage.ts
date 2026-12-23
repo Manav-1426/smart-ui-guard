@@ -8,6 +8,9 @@ interface ExtensionStorageLocal {
 }
 
 interface RawStorageContainer {
+  runtime?: {
+    lastError?: { message?: string };
+  };
   storage?: {
     local?: ExtensionStorageLocal;
   };
@@ -17,9 +20,9 @@ function storageKeyForUrl(url: string): string {
   return `sug:baseline:${normalizeBaselineKey(url)}`;
 }
 
-function getExtensionStorage(): ExtensionStorageLocal | null {
+function getRawExtensionApi(): RawStorageContainer | null {
   const g = globalThis as unknown as { browser?: RawStorageContainer; chrome?: RawStorageContainer };
-  return g.browser?.storage?.local ?? g.chrome?.storage?.local ?? null;
+  return g.browser ?? g.chrome ?? null;
 }
 
 function isPromiseLike<T>(value: unknown): value is Promise<T> {
@@ -28,12 +31,20 @@ function isPromiseLike<T>(value: unknown): value is Promise<T> {
 
 export async function saveBaseline(report: ScanReport): Promise<void> {
   const key = storageKeyForUrl(report.url);
-  const store = getExtensionStorage();
+  const api = getRawExtensionApi();
+  const store = api?.storage?.local ?? null;
 
-  if (store) {
+  if (store && api) {
     await new Promise<void>((resolve, reject) => {
       try {
-        const res = store.set({ [key]: report }, () => resolve());
+        const res = store.set({ [key]: report }, () => {
+          const err = api.runtime?.lastError;
+          if (err?.message) {
+            reject(new Error(err.message));
+          } else {
+            resolve();
+          }
+        });
         if (isPromiseLike<void>(res)) {
           res.then(() => resolve(), reject);
         }
@@ -50,12 +61,20 @@ export async function saveBaseline(report: ScanReport): Promise<void> {
 export async function loadBaseline(url: string): Promise<ScanReport | null> {
   if (!url) return null;
   const key = storageKeyForUrl(url);
-  const store = getExtensionStorage();
+  const api = getRawExtensionApi();
+  const store = api?.storage?.local ?? null;
 
-  if (store) {
+  if (store && api) {
     const items = await new Promise<Record<string, unknown>>((resolve, reject) => {
       try {
-        const res = store.get(key, (data) => resolve(data ?? {}));
+        const res = store.get(key, (data) => {
+          const err = api.runtime?.lastError;
+          if (err?.message) {
+            reject(new Error(err.message));
+          } else {
+            resolve(data ?? {});
+          }
+        });
         if (isPromiseLike<Record<string, unknown>>(res)) {
           res.then((data) => resolve(data ?? {}), reject);
         }
@@ -79,12 +98,20 @@ export async function loadBaseline(url: string): Promise<ScanReport | null> {
 export async function clearBaseline(url: string): Promise<void> {
   if (!url) return;
   const key = storageKeyForUrl(url);
-  const store = getExtensionStorage();
+  const api = getRawExtensionApi();
+  const store = api?.storage?.local ?? null;
 
-  if (store) {
+  if (store && api) {
     await new Promise<void>((resolve, reject) => {
       try {
-        const res = store.remove(key, () => resolve());
+        const res = store.remove(key, () => {
+          const err = api.runtime?.lastError;
+          if (err?.message) {
+            reject(new Error(err.message));
+          } else {
+            resolve();
+          }
+        });
         if (isPromiseLike<void>(res)) {
           res.then(() => resolve(), reject);
         }

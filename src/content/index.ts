@@ -13,7 +13,9 @@ function waitMs(ms: number): Promise<void> {
   });
 }
 
-async function hydrateFullPage(): Promise<void> {
+let inFlightHydration: Promise<void> | null = null;
+
+async function runHydrationSteps(): Promise<void> {
   const origX = window.scrollX || 0;
   const origY = window.scrollY || 0;
   const step = Math.max(300, Math.round((window.innerHeight || 720) * 0.85));
@@ -40,6 +42,15 @@ async function hydrateFullPage(): Promise<void> {
     window.scrollTo({ left: origX, top: origY, behavior: 'instant' });
     await waitMs(100);
   }
+}
+
+function hydrateFullPage(): Promise<void> {
+  if (!inFlightHydration) {
+    inFlightHydration = runHydrationSteps().finally(() => {
+      inFlightHydration = null;
+    });
+  }
+  return inFlightHydration;
 }
 
 function isContentRequest(message: unknown): message is ContentRequest {

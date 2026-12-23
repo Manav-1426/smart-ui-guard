@@ -66,8 +66,10 @@ export function App() {
   const [baseline, setBaseline] = useState<ScanReport | null>(null);
   const [onlyNew, setOnlyNew] = useState(false);
   const copyTimerRef = useRef<number | null>(null);
+  const scanGenRef = useRef(0);
 
   const runScan = useCallback(async (fullPage = false) => {
+    const gen = ++scanGenRef.current;
     setState({ kind: 'loading' });
     setIsFullScanning(fullPage);
     setExpandedId(null);
@@ -76,10 +78,13 @@ export function App() {
 
     try {
       const tabs = await ext.tabs.query({ active: true, currentWindow: true });
+      if (gen !== scanGenRef.current) return;
+
       const tab = tabs[0];
       resolvedUrl = tab?.url ?? '';
+      const tabId = tab?.id ?? null;
       setActiveUrl(resolvedUrl);
-      setActiveTabId(tab?.id ?? null);
+      setActiveTabId(tabId);
 
       const check = isRestrictedUrl(resolvedUrl);
       if (check.restricted) {
@@ -93,15 +98,16 @@ export function App() {
         return;
       }
 
-      if (tab?.id === undefined) {
+      if (tabId === null) {
         setState({ kind: 'error', message: 'Could not find an active browser tab.' });
         return;
       }
 
-      const response = await ensureContentScriptAndSend<ContentResponse>(tab.id, {
+      const response = await ensureContentScriptAndSend<ContentResponse>(tabId, {
         type: 'SUG_SCAN',
         fullPage,
       });
+      if (gen !== scanGenRef.current) return;
 
       if (!response || !response.ok || !response.report) {
         setState({
@@ -111,13 +117,24 @@ export function App() {
         return;
       }
 
-      const storedBaseline = await loadBaseline(response.report.url);
+      let storedBaseline: ScanReport | null = null;
+      try {
+        storedBaseline = await loadBaseline(response.report.url);
+      } catch {
+        // Keep the live scan visible even if baseline storage read fails.
+        storedBaseline = null;
+      }
+      if (gen !== scanGenRef.current) return;
+
+      setActiveUrl(response.report.url);
+      setActiveTabId(tabId);
       setBaseline(storedBaseline);
       if (!storedBaseline) {
         setOnlyNew(false);
       }
       setState({ kind: 'ready', report: response.report });
     } catch (error) {
+      if (gen !== scanGenRef.current) return;
       const raw = error instanceof Error ? error.message : 'Unable to scan this page.';
       const isFileUrl = resolvedUrl.startsWith('file://');
       setState({
@@ -128,7 +145,9 @@ export function App() {
           : 'Reload the tab once if it was open before loading the extension.',
       });
     } finally {
-      setIsFullScanning(false);
+      if (gen === scanGenRef.current) {
+        setIsFullScanning(false);
+      }
     }
   }, []);
 
@@ -269,16 +288,26 @@ export function App() {
 
   const handleSaveBaseline = useCallback(async () => {
     if (!report) return;
-    await saveBaseline(report);
-    setBaseline(report);
-    setOnlyNew(false);
+    try {
+      await saveBaseline(report);
+      setBaseline(report);
+      setOnlyNew(false);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Failed to save baseline.';
+      setState({ kind: 'error', message, hint: 'Check extension storage quota and retry.' });
+    }
   }, [report]);
 
   const handleClearBaseline = useCallback(async () => {
     if (!report) return;
-    await clearBaseline(report.url);
-    setBaseline(null);
-    setOnlyNew(false);
+    try {
+      await clearBaseline(report.url);
+      setBaseline(null);
+      setOnlyNew(false);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Failed to clear baseline.';
+      setState({ kind: 'error', message });
+    }
   }, [report]);
 
   return (

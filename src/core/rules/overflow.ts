@@ -15,6 +15,7 @@ export const overflowRule: GuardRule = {
   id: 'overflow',
   name: 'Overflow & Clipping',
   run(ctx: RuleContext): Issue[] {
+    if (ctx.maxIssuesPerRule <= 0) return [];
     const issues: Issue[] = [];
     const docEl = ctx.doc.documentElement;
     const viewportW = ctx.viewport.width;

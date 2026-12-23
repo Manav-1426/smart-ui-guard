@@ -305,6 +305,16 @@ export function getEffectiveHitRect(el: Element, win: Window): DOMRect {
     if (!child) continue;
     visited += 1;
 
+    const cStyle = win.getComputedStyle(child);
+    if (
+      cStyle.display === 'none' ||
+      cStyle.visibility === 'hidden' ||
+      cStyle.visibility === 'collapse' ||
+      Number.parseFloat(cStyle.opacity || '1') <= 0.01
+    ) {
+      continue;
+    }
+
     const cRect = child.getBoundingClientRect();
     if (cRect.width > 0 && cRect.height > 0) {
       left = Math.min(left, cRect.left);

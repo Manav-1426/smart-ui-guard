@@ -91,7 +91,7 @@ export const mediaA11yRule: GuardRule = {
         }
       }
 
-      if (!img.hasAttribute('alt') && !isDecorativeImage(img, rect)) {
+      if (issues.length < ctx.maxIssuesPerRule && !img.hasAttribute('alt') && !isDecorativeImage(img, rect)) {
         issues.push({
           id: makeIssueId('media-a11y', issues.length, `alt:${selector}`),
           ruleId: 'media-a11y',

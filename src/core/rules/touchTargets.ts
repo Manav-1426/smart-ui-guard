@@ -53,10 +53,10 @@ export const touchTargetsRule: GuardRule = {
       }
 
       const rect = getEffectiveHitRect(el, ctx.win);
+      if (rect.width >= minSize && rect.height >= minSize) continue;
+
       const width = Math.round(rect.width);
       const height = Math.round(rect.height);
-
-      if (width >= minSize && height >= minSize) continue;
 
       const selector = buildSelector(el);
       if (seen.has(selector)) continue;
