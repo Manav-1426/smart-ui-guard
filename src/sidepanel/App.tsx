@@ -64,6 +64,7 @@ export function App() {
   const [copiedAll, setCopiedAll] = useState(false);
   const [isFullScanning, setIsFullScanning] = useState(false);
   const [baseline, setBaseline] = useState<ScanReport | null>(null);
+  const [baselineError, setBaselineError] = useState<string | null>(null);
   const [onlyNew, setOnlyNew] = useState(false);
   const copyTimerRef = useRef<number | null>(null);
   const scanGenRef = useRef(0);
@@ -74,6 +75,7 @@ export function App() {
     setIsFullScanning(fullPage);
     setExpandedId(null);
     setShowAllHighlights(false);
+    setBaselineError(null);
     let resolvedUrl = '';
 
     try {
@@ -288,25 +290,33 @@ export function App() {
 
   const handleSaveBaseline = useCallback(async () => {
     if (!report) return;
+    const gen = scanGenRef.current;
+    setBaselineError(null);
     try {
       await saveBaseline(report);
+      if (gen !== scanGenRef.current) return;
       setBaseline(report);
       setOnlyNew(false);
     } catch (error) {
+      if (gen !== scanGenRef.current) return;
       const message = error instanceof Error ? error.message : 'Failed to save baseline.';
-      setState({ kind: 'error', message, hint: 'Check extension storage quota and retry.' });
+      setBaselineError(`Could not save baseline: ${message}`);
     }
   }, [report]);
 
   const handleClearBaseline = useCallback(async () => {
     if (!report) return;
+    const gen = scanGenRef.current;
+    setBaselineError(null);
     try {
       await clearBaseline(report.url);
+      if (gen !== scanGenRef.current) return;
       setBaseline(null);
       setOnlyNew(false);
     } catch (error) {
+      if (gen !== scanGenRef.current) return;
       const message = error instanceof Error ? error.message : 'Failed to clear baseline.';
-      setState({ kind: 'error', message });
+      setBaselineError(`Could not clear baseline: ${message}`);
     }
   }, [report]);
 
@@ -350,6 +360,15 @@ export function App() {
           onCopyAll={() => void handleCopyAll()}
           disabled={false}
         />
+      )}
+
+      {report && baselineError && (
+        <section className="notices" aria-live="polite">
+          <div className="notice">
+            <strong>Baseline Error</strong>
+            {baselineError}
+          </div>
+        </section>
       )}
 
       {report && report.notices.length > 0 && (

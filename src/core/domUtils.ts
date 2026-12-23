@@ -306,21 +306,19 @@ export function getEffectiveHitRect(el: Element, win: Window): DOMRect {
     visited += 1;
 
     const cStyle = win.getComputedStyle(child);
-    if (
-      cStyle.display === 'none' ||
-      cStyle.visibility === 'hidden' ||
-      cStyle.visibility === 'collapse' ||
-      Number.parseFloat(cStyle.opacity || '1') <= 0.01
-    ) {
+    if (cStyle.display === 'none') {
       continue;
     }
 
-    const cRect = child.getBoundingClientRect();
-    if (cRect.width > 0 && cRect.height > 0) {
-      left = Math.min(left, cRect.left);
-      top = Math.min(top, cRect.top);
-      right = Math.max(right, cRect.right);
-      bottom = Math.max(bottom, cRect.bottom);
+    const isHiddenBox = cStyle.visibility === 'hidden' || cStyle.visibility === 'collapse';
+    if (!isHiddenBox) {
+      const cRect = child.getBoundingClientRect();
+      if (cRect.width > 0 && cRect.height > 0) {
+        left = Math.min(left, cRect.left);
+        top = Math.min(top, cRect.top);
+        right = Math.max(right, cRect.right);
+        bottom = Math.max(bottom, cRect.bottom);
+      }
     }
 
     for (const nested of Array.from(child.children)) {
