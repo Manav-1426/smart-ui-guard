@@ -80,6 +80,8 @@ export function scanDocument(
     devicePixelRatio: Math.round((win.devicePixelRatio || 1) * 100) / 100,
     scrollWidth: Math.round(docEl.scrollWidth || 0),
     scrollHeight: Math.round(docEl.scrollHeight || 0),
+    scrollX: Math.round(win.scrollX || 0),
+    scrollY: Math.round(win.scrollY || 0),
   };
 
   const ctx: RuleContext = {

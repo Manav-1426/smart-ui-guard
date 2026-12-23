@@ -4,7 +4,9 @@ interface HeaderProps {
   url: string;
   report: ScanReport | null;
   scanning: boolean;
+  fullScanning: boolean;
   onScan: () => void;
+  onFullScan: () => void;
 }
 
 function displayHost(rawUrl: string): string {
@@ -20,7 +22,14 @@ function displayHost(rawUrl: string): string {
   }
 }
 
-export function Header({ url, report, scanning, onScan }: HeaderProps) {
+export function Header({
+  url,
+  report,
+  scanning,
+  fullScanning,
+  onScan,
+  onFullScan,
+}: HeaderProps) {
   return (
     <header className="header">
       <div className="header-top">
@@ -34,14 +43,25 @@ export function Header({ url, report, scanning, onScan }: HeaderProps) {
           </span>
           <h1 className="brand-name">Smart UI Guard</h1>
         </div>
-        <button
-          type="button"
-          className="scan-btn"
-          onClick={onScan}
-          disabled={scanning}
-        >
-          {scanning ? 'Scanning…' : 'Scan Page'}
-        </button>
+        <div className="header-actions">
+          <button
+            type="button"
+            className="scan-btn-secondary"
+            onClick={onFullScan}
+            disabled={scanning}
+            title="Scroll down to hydrate lazy content, restore scroll position, then scan"
+          >
+            {fullScanning ? 'Hydrating…' : 'Full Scan'}
+          </button>
+          <button
+            type="button"
+            className="scan-btn"
+            onClick={onScan}
+            disabled={scanning}
+          >
+            {scanning && !fullScanning ? 'Scanning…' : 'Scan Page'}
+          </button>
+        </div>
       </div>
       <div className="header-meta">
         <span className="meta-url" title={url}>

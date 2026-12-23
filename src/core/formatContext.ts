@@ -46,10 +46,12 @@ export function formatIssueContext(
   issue: Issue,
   report: Pick<ScanReport, 'url' | 'viewport' | 'scannedAt'>,
 ): string {
+  const scrollPos =
+    report.viewport.scrollY !== undefined ? ` · scrollY: \`${report.viewport.scrollY}px\`` : '';
   const header = [
     '# UI Regression Guard — Fix Context',
     `- **URL:** ${report.url || '(unknown)'}`,
-    `- **Viewport:** \`${report.viewport.width}×${report.viewport.height}\` @ \`${report.viewport.devicePixelRatio}x\` (scroll: \`${report.viewport.scrollWidth}×${report.viewport.scrollHeight}\`)`,
+    `- **Viewport:** \`${report.viewport.width}×${report.viewport.height}\` @ \`${report.viewport.devicePixelRatio}x\` (scroll: \`${report.viewport.scrollWidth}×${report.viewport.scrollHeight}\`${scrollPos})`,
     `- **Scanned:** ${report.scannedAt}`,
     '',
   ].join('\n');
@@ -58,11 +60,13 @@ export function formatIssueContext(
 }
 
 export function formatAllIssuesContext(report: ScanReport): string {
+  const scrollPos =
+    report.viewport.scrollY !== undefined ? ` · scrollY: \`${report.viewport.scrollY}px\`` : '';
   const lines: string[] = [
     '# UI Regression Guard — Scan Report',
     `- **URL:** ${report.url || '(unknown)'}`,
     `- **Title:** ${report.title || '(untitled)'}`,
-    `- **Viewport:** \`${report.viewport.width}×${report.viewport.height}\` @ \`${report.viewport.devicePixelRatio}x\` (scroll: \`${report.viewport.scrollWidth}×${report.viewport.scrollHeight}\`)`,
+    `- **Viewport:** \`${report.viewport.width}×${report.viewport.height}\` @ \`${report.viewport.devicePixelRatio}x\` (scroll: \`${report.viewport.scrollWidth}×${report.viewport.scrollHeight}\`${scrollPos})`,
     `- **Summary:** ${report.summary.total} issue(s) — ${report.summary.high} High, ${report.summary.medium} Medium, ${report.summary.low} Low`,
     `- **Scan time:** ${report.durationMs}ms`,
     '',

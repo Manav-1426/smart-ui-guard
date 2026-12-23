@@ -33,6 +33,8 @@ export interface ViewportInfo {
   devicePixelRatio: number;
   scrollWidth: number;
   scrollHeight: number;
+  scrollX?: number;
+  scrollY?: number;
 }
 
 export interface SurfaceNotice {

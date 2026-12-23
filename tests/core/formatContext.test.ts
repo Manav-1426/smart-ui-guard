@@ -25,7 +25,7 @@ const sampleReport: ScanReport = {
   title: 'Dashboard',
   scannedAt: '2026-12-23T16:30:00.000Z',
   durationMs: 12,
-  viewport: { width: 1280, height: 720, devicePixelRatio: 2, scrollWidth: 1280, scrollHeight: 900 },
+  viewport: { width: 1280, height: 720, devicePixelRatio: 2, scrollWidth: 1280, scrollHeight: 900, scrollX: 0, scrollY: 240 },
   summary: { total: 1, high: 1, medium: 0, low: 0 },
   issues: [sampleIssue],
   notices: [
@@ -39,6 +39,7 @@ describe('formatContext Markdown exporter', () => {
     expect(md).toContain('# UI Regression Guard — Fix Context');
     expect(md).toContain('http://localhost:5173/dashboard');
     expect(md).toContain('1280×720');
+    expect(md).toContain('scrollY: `240px`');
     expect(md).toContain('`#muted-note`');
     expect(md).toContain('```html');
     expect(md).toContain('contrastRatio:** `2.1`');

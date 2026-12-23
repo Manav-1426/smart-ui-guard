@@ -8,7 +8,7 @@ export interface HighlightItem {
 
 export type ContentRequest =
   | { type: 'SUG_PING' }
-  | { type: 'SUG_SCAN'; includeLowContrastAAA?: boolean }
+  | { type: 'SUG_SCAN'; includeLowContrastAAA?: boolean; fullPage?: boolean }
   | { type: 'SUG_HIGHLIGHT'; item: HighlightItem; scroll?: boolean }
   | { type: 'SUG_HIGHLIGHT_ALL'; items: HighlightItem[] }
   | { type: 'SUG_CLEAR_HIGHLIGHTS' };

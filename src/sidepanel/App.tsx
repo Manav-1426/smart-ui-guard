@@ -59,10 +59,12 @@ export function App() {
   const [showAllHighlights, setShowAllHighlights] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [copiedAll, setCopiedAll] = useState(false);
+  const [isFullScanning, setIsFullScanning] = useState(false);
   const copyTimerRef = useRef<number | null>(null);
 
-  const runScan = useCallback(async () => {
+  const runScan = useCallback(async (fullPage = false) => {
     setState({ kind: 'loading' });
+    setIsFullScanning(fullPage);
     setExpandedId(null);
     setShowAllHighlights(false);
     let resolvedUrl = '';
@@ -93,6 +95,7 @@ export function App() {
 
       const response = await ensureContentScriptAndSend<ContentResponse>(tab.id, {
         type: 'SUG_SCAN',
+        fullPage,
       });
 
       if (!response || !response.ok || !response.report) {
@@ -114,6 +117,8 @@ export function App() {
           ? 'Enable "Allow access to file URLs" for Smart UI Regression Guard in your browser extension settings, then retry.'
           : 'Reload the tab once if it was open before loading the extension.',
       });
+    } finally {
+      setIsFullScanning(false);
     }
   }, []);
 
@@ -247,7 +252,9 @@ export function App() {
         url={report?.url ?? activeUrl}
         report={report}
         scanning={state.kind === 'loading'}
-        onScan={() => void runScan()}
+        fullScanning={state.kind === 'loading' && isFullScanning}
+        onScan={() => void runScan(false)}
+        onFullScan={() => void runScan(true)}
       />
 
       {report && (
@@ -279,7 +286,15 @@ export function App() {
       )}
 
       <main className="content">
-        {state.kind === 'loading' && <LoadingView />}
+        {state.kind === 'loading' && (
+          <LoadingView
+            message={
+              isFullScanning
+                ? 'Scrolling & hydrating lazy content…'
+                : 'Scanning live DOM…'
+            }
+          />
+        )}
 
         {state.kind === 'restricted' && (
           <ErrorView
