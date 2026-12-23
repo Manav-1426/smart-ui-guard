@@ -63,7 +63,7 @@ export function buildSelector(el: Element): string {
   let current: Element | null = el;
   let depth = 0;
 
-  while (current && current.nodeType === 1 && depth < 5) {
+  while (current && current.nodeType === 1 && depth < 8) {
     const tag = current.tagName.toLowerCase();
     if (tag === 'html' || tag === 'body') {
       parts.unshift(tag);
@@ -182,6 +182,140 @@ export function rectsOverlap(a: DOMRect, b: DOMRect, minPx = 3): OverlapResult |
     width: Math.round(width),
     height: Math.round(height),
     area: Math.round(width * height),
+  };
+}
+
+export function isVisuallyHidden(el: Element, win: Window): boolean {
+  const style = win.getComputedStyle(el);
+  if (style.clip && style.clip !== 'auto') {
+    const match = style.clip.match(/rect\(\s*([\d.]+)px[,\s]+([\d.]+)px[,\s]+([\d.]+)px[,\s]+([\d.]+)px\s*\)/i);
+    if (match) {
+      const top = Number(match[1]);
+      const right = Number(match[2]);
+      const bottom = Number(match[3]);
+      const left = Number(match[4]);
+      if (right - left <= 1 || bottom - top <= 1) return true;
+    }
+  }
+  if (style.clipPath && /inset\(\s*50%/i.test(style.clipPath)) {
+    return true;
+  }
+  const rect = el.getBoundingClientRect();
+  const clipsOverflow =
+    style.overflow === 'hidden' ||
+    style.overflow === 'clip' ||
+    (style.overflowX === 'hidden' && style.overflowY === 'hidden');
+  return clipsOverflow && rect.width <= 2 && rect.height <= 2;
+}
+
+const OVERFLOW_CLIP_MODES = new Set(['hidden', 'clip', 'scroll', 'auto']);
+
+/**
+ * Intersects an element's layout rect with all clipping ancestor boxes
+ * so line-clamped or scrolled-out descendants don't appear to collide visually.
+ */
+export function getClippedVisibleRect(el: Element, win: Window): DOMRect | null {
+  const raw = el.getBoundingClientRect();
+  if (raw.width <= 0 || raw.height <= 0) return null;
+
+  let left = raw.left;
+  let top = raw.top;
+  let right = raw.right;
+  let bottom = raw.bottom;
+
+  let parent = el.parentElement;
+  while (parent && parent.tagName.toLowerCase() !== 'html') {
+    const style = win.getComputedStyle(parent);
+    const clipsAll = OVERFLOW_CLIP_MODES.has(style.overflow);
+    const clipsX = clipsAll || OVERFLOW_CLIP_MODES.has(style.overflowX);
+    const clipsY = clipsAll || OVERFLOW_CLIP_MODES.has(style.overflowY);
+
+    if (clipsX || clipsY) {
+      const pRect = parent.getBoundingClientRect();
+      if (clipsX) {
+        left = Math.max(left, pRect.left);
+        right = Math.min(right, pRect.right);
+      }
+      if (clipsY) {
+        top = Math.max(top, pRect.top);
+        bottom = Math.min(bottom, pRect.bottom);
+      }
+      if (right - left <= 0 || bottom - top <= 0) {
+        return null;
+      }
+    }
+    parent = parent.parentElement;
+  }
+
+  const width = right - left;
+  const height = bottom - top;
+  if (width <= 0 || height <= 0) return null;
+
+  return {
+    x: left,
+    y: top,
+    left,
+    top,
+    right,
+    bottom,
+    width,
+    height,
+    toJSON: () => ({ x: left, y: top, left, top, right, bottom, width, height }),
+  };
+}
+
+export function isLineClamped(el: Element, win: Window): boolean {
+  const candidates: Element[] = [el];
+  if (el.firstElementChild) {
+    candidates.push(el.firstElementChild);
+  }
+  for (const node of candidates) {
+    const style = win.getComputedStyle(node);
+    const webkitClamp = style.getPropertyValue('-webkit-line-clamp').trim();
+    const standardClamp = style.getPropertyValue('line-clamp').trim();
+    if (
+      (webkitClamp && webkitClamp !== 'none' && Number.parseInt(webkitClamp, 10) > 0) ||
+      (standardClamp && standardClamp !== 'none' && Number.parseInt(standardClamp, 10) > 0)
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export function getEffectiveHitRect(el: Element, win: Window): DOMRect {
+  const own = el.getBoundingClientRect();
+  const display = win.getComputedStyle(el).display;
+  if (display !== 'inline' && own.width >= 24 && own.height >= 24) {
+    return own;
+  }
+
+  let left = own.left;
+  let top = own.top;
+  let right = own.right;
+  let bottom = own.bottom;
+
+  for (const child of Array.from(el.querySelectorAll('*'))) {
+    const cRect = child.getBoundingClientRect();
+    if (cRect.width <= 0 || cRect.height <= 0) continue;
+    left = Math.min(left, cRect.left);
+    top = Math.min(top, cRect.top);
+    right = Math.max(right, cRect.right);
+    bottom = Math.max(bottom, cRect.bottom);
+  }
+
+  const width = right - left;
+  const height = bottom - top;
+  return {
+    x: left,
+    y: top,
+    left,
+    top,
+    right,
+    bottom,
+    width,
+    height,
+    toJSON: () => ({ x: left, y: top, left, top, right, bottom, width, height }),
   };
 }
 

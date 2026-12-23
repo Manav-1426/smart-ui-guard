@@ -1,6 +1,7 @@
 import {
   buildSelector,
   isElementVisible,
+  isLineClamped,
   makeIssueId,
   toRectInfo,
   truncateHtmlSnippet,
@@ -75,13 +76,14 @@ export const overflowRule: GuardRule = {
       const hasTextContent = (el.textContent?.trim().length ?? 0) > 0;
       const isTextOrControl = TEXT_CLIP_TAGS.has(tag) || el.getAttribute('role') === 'button';
 
-      // Skip deliberate single-line ellipsis patterns that authors marked explicitly.
+      // Skip deliberate single-line ellipsis and multi-line CSS line-clamp patterns.
       const isEllipsis = style.textOverflow === 'ellipsis' && style.whiteSpace === 'nowrap';
+      const isClamped = isLineClamped(el, ctx.win);
 
       const horizClipPx = clipsX ? Math.round(el.scrollWidth - el.clientWidth) : 0;
       const vertClipPx = clipsY ? Math.round(el.scrollHeight - el.clientHeight) : 0;
 
-      if (horizClipPx > 3 && hasTextContent && !isEllipsis && (isTextOrControl || horizClipPx > 12)) {
+      if (horizClipPx > 3 && hasTextContent && !isEllipsis && !isClamped && (isTextOrControl || horizClipPx > 12)) {
         const selector = buildSelector(el);
         issues.push({
           id: makeIssueId('overflow', issues.length, `clipx:${selector}`),
@@ -101,7 +103,7 @@ export const overflowRule: GuardRule = {
             'Allow text wrapping, increase container width, or explicitly opt into text-overflow: ellipsis with a full-text title/tooltip if truncation is intentional.',
           rect: toRectInfo(rect),
         });
-      } else if (vertClipPx > 4 && hasTextContent && isTextOrControl) {
+      } else if (vertClipPx > 4 && hasTextContent && isTextOrControl && !isClamped) {
         const selector = buildSelector(el);
         issues.push({
           id: makeIssueId('overflow', issues.length, `clipy:${selector}`),

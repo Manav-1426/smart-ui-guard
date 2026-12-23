@@ -1,6 +1,8 @@
 import {
   buildSelector,
+  getEffectiveHitRect,
   isElementVisible,
+  isVisuallyHidden,
   makeIssueId,
   toRectInfo,
   truncateHtmlSnippet,
@@ -35,6 +37,7 @@ export const touchTargetsRule: GuardRule = {
     for (const el of elements) {
       if (issues.length >= ctx.maxIssuesPerRule) break;
       if (!isElementVisible(el, ctx.win)) continue;
+      if (isVisuallyHidden(el, ctx.win)) continue;
       if (el instanceof HTMLButtonElement || el instanceof HTMLInputElement || el instanceof HTMLSelectElement) {
         if (el.disabled) continue;
       }
@@ -49,7 +52,7 @@ export const touchTargetsRule: GuardRule = {
         }
       }
 
-      const rect = el.getBoundingClientRect();
+      const rect = getEffectiveHitRect(el, ctx.win);
       const width = Math.round(rect.width);
       const height = Math.round(rect.height);
 

@@ -1,8 +1,10 @@
 import {
   buildSelector,
+  getClippedVisibleRect,
   hasDirectText,
   isElementVisible,
   isInIntentionalOverlay,
+  isVisuallyHidden,
   makeIssueId,
   rectsOverlap,
   toRectInfo,
@@ -18,6 +20,20 @@ interface Candidate {
   rect: DOMRect;
   area: number;
   label: string;
+  isInline: boolean;
+  blockParent: Element | null;
+}
+
+function getNearestBlockContainer(el: Element, win: Window): Element | null {
+  let current = el.parentElement;
+  while (current) {
+    const display = win.getComputedStyle(current).display;
+    if (display !== 'inline' && display !== 'contents') {
+      return current;
+    }
+    current = current.parentElement;
+  }
+  return null;
 }
 
 function isCollisionCandidate(el: Element): boolean {
@@ -46,21 +62,27 @@ export const collisionRule: GuardRule = {
       if (candidates.length >= MAX_CANDIDATES) break;
       if (!isCollisionCandidate(el)) continue;
       if (!isElementVisible(el, ctx.win)) continue;
+      if (isVisuallyHidden(el, ctx.win)) continue;
       if (isInIntentionalOverlay(el, ctx.win)) continue;
 
-      const rect = el.getBoundingClientRect();
-      if (rect.width < 8 || rect.height < 8) continue;
+      const rect = getClippedVisibleRect(el, ctx.win);
+      if (!rect || rect.width < 8 || rect.height < 8) continue;
 
       // Skip huge structural wrappers so inner text comparisons stay meaningful.
       if (rect.width > ctx.viewport.width * 0.92 && rect.height > ctx.viewport.height * 0.6) {
         continue;
       }
 
+      const style = ctx.win.getComputedStyle(el);
+      const isInline = style.display === 'inline' && style.position === 'static';
+
       candidates.push({
         el,
         rect,
         area: rect.width * rect.height,
         label: getReadableLabel(el),
+        isInline,
+        blockParent: isInline ? getNearestBlockContainer(el, ctx.win) : null,
       });
     }
 
@@ -80,6 +102,11 @@ export const collisionRule: GuardRule = {
           continue;
         }
         if (a.el.contains(b.el) || b.el.contains(a.el)) {
+          continue;
+        }
+        // Two static inline spans wrapping inside the same block flow share
+        // multi-line bounding boxes without visually overlapping each other.
+        if (a.isInline && b.isInline && a.blockParent !== null && a.blockParent === b.blockParent) {
           continue;
         }
 
