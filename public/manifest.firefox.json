@@ -5,7 +5,7 @@
   "description": "Deterministic DOM layout, overflow, contrast, touch-target, and media/a11y regression guard with 1-click Markdown fix context.",
   "browser_specific_settings": {
     "gecko": {
-      "id": "smart-ui-guard@local.dev",
+      "id": "smart-ui-guard@manav-1426.github.io",
       "strict_min_version": "140.0",
       "data_collection_permissions": {
         "required": ["none"]
