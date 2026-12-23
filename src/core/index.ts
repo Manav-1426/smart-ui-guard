@@ -6,6 +6,12 @@ export {
   relativeLuminance,
   resolveEffectiveBackground,
 } from './color';
+export {
+  buildIssueFingerprint,
+  diffReports,
+  normalizeBaselineKey,
+  type DiffResult,
+} from './diff';
 export { formatAllIssuesContext, formatIssueContext } from './formatContext';
 export { DEFAULT_RULES } from './rules';
 export { scanDocument } from './scanner';
