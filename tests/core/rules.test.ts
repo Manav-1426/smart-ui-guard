@@ -178,4 +178,53 @@ describe('core rule engine', () => {
     const report = scanDocument(document, window);
     expect(report.notices.map((n) => n.kind)).toEqual(['pdf-embed', 'canvas-heavy']);
   });
+
+  it('collision: ignores inline wrapped spans in same block and clipped hidden overflow', () => {
+    document.body.innerHTML = `
+      <div id="snippet" style="display: block;">
+        <span id="s1" style="display: inline; position: static;">As we know </span>
+        <span id="s2" style="display: inline; position: static;">Origin OS</span>
+      </div>
+      <div id="clamp-box" style="display: block; overflow: hidden;">
+        <span id="clamped-title" style="display: block;">Very long clamped title</span>
+      </div>
+      <div id="meta" style="display: block;">24K views</div>
+    `;
+    stubRect(document.getElementById('snippet')!, makeRect(0, 0, 300, 40));
+    stubRect(document.getElementById('s1')!, makeRect(0, 0, 200, 18));
+    stubRect(document.getElementById('s2')!, makeRect(0, 0, 250, 36));
+    stubRect(document.getElementById('clamp-box')!, makeRect(0, 100, 200, 44));
+    stubRect(document.getElementById('clamped-title')!, makeRect(0, 100, 200, 88));
+    stubRect(document.getElementById('meta')!, makeRect(0, 150, 120, 18));
+
+    expect(collisionRule.run(makeCtx())).toHaveLength(0);
+  });
+
+  it('overflow: ignores intentional -webkit-line-clamp headings', () => {
+    document.body.innerHTML = `
+      <h3 id="yt-title" style="display: -webkit-box; -webkit-line-clamp: 2; overflow-y: hidden;">
+        Clamped video card title
+      </h3>
+    `;
+    const title = document.getElementById('yt-title')!;
+    stubRect(title, makeRect(0, 0, 200, 44));
+    Object.defineProperty(title, 'scrollHeight', { configurable: true, value: 88 });
+    Object.defineProperty(title, 'clientHeight', { configurable: true, value: 44 });
+
+    expect(overflowRule.run(makeCtx())).toHaveLength(0);
+  });
+
+  it('touch-target: ignores sr-only 1x1 buttons and uses child img hit box for inline links', () => {
+    document.body.innerHTML = `
+      <button id="sr-btn" style="overflow: hidden;">Menu</button>
+      <a id="avatar-link" href="/@channel" style="display: inline;">
+        <img id="avatar-img" src="https://example.com/avatar.png" alt="Channel" />
+      </a>
+    `;
+    stubRect(document.getElementById('sr-btn')!, makeRect(10, 10, 1, 1));
+    stubRect(document.getElementById('avatar-link')!, makeRect(10, 40, 32, 12));
+    stubRect(document.getElementById('avatar-img')!, makeRect(10, 34, 24, 24));
+
+    expect(touchTargetsRule.run(makeCtx(1280, 800))).toHaveLength(0);
+  });
 });
