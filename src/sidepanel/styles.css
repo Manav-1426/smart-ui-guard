@@ -731,3 +731,17 @@ button:focus-visible {
   color: var(--text-subtle);
   text-align: center;
 }
+
+@media (pointer: coarse) {
+  .scan-btn,
+  .scan-btn-secondary,
+  .tool-btn {
+    min-height: 36px;
+  }
+
+  .mini-btn,
+  .pill {
+    min-height: 30px;
+    padding: 0 10px;
+  }
+}

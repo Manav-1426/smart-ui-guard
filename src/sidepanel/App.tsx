@@ -53,7 +53,19 @@ function toHighlightItem(issue: Issue): HighlightItem {
   };
 }
 
+function getPinnedTabId(): number | null {
+  try {
+    const raw = new URLSearchParams(window.location.search).get('tabId');
+    if (!raw) return null;
+    const parsed = Number.parseInt(raw, 10);
+    return Number.isInteger(parsed) && parsed >= 0 ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
 export function App() {
+  const pinnedTabIdRef = useRef<number | null>(getPinnedTabId());
   const [state, setState] = useState<ViewState>({ kind: 'loading' });
   const [activeUrl, setActiveUrl] = useState('');
   const [activeTabId, setActiveTabId] = useState<number | null>(null);
@@ -79,10 +91,13 @@ export function App() {
     let resolvedUrl = '';
 
     try {
-      const tabs = await ext.tabs.query({ active: true, currentWindow: true });
+      const pinnedTabId = pinnedTabIdRef.current;
+      const tab =
+        pinnedTabId !== null
+          ? await ext.tabs.get(pinnedTabId)
+          : (await ext.tabs.query({ active: true, currentWindow: true }))[0];
       if (gen !== scanGenRef.current) return;
 
-      const tab = tabs[0];
       resolvedUrl = tab?.url ?? '';
       const tabId = tab?.id ?? null;
       setActiveUrl(resolvedUrl);
@@ -158,6 +173,7 @@ export function App() {
   }, []);
 
   useEffect(() => {
+    if (pinnedTabIdRef.current !== null) return;
     const listener = (message: unknown) => {
       if (
         typeof message === 'object' &&

@@ -18,6 +18,7 @@ export interface ExtensionEvent<T extends (...args: never[]) => unknown> {
 export interface WebExtApi {
   runtime: {
     lastError?: { message?: string };
+    getURL: (path: string) => string;
     onMessage: ExtensionEvent<
       (message: unknown, sender: MessageSender, sendResponse: (response: unknown) => void) => boolean | void
     >;
@@ -25,6 +26,8 @@ export interface WebExtApi {
   };
   tabs: {
     query: (queryInfo: { active?: boolean; currentWindow?: boolean }) => Promise<ExtensionTab[]>;
+    get: (tabId: number) => Promise<ExtensionTab>;
+    create: (createProperties: { url: string }) => Promise<ExtensionTab>;
     sendMessage: <T = unknown>(tabId: number, message: unknown) => Promise<T>;
     onActivated: ExtensionEvent<(activeInfo: { tabId: number; windowId: number }) => void>;
     onUpdated: ExtensionEvent<(tabId: number, changeInfo: { status?: string; url?: string }, tab: ExtensionTab) => void>;
@@ -46,6 +49,8 @@ export interface WebExtApi {
 
 interface RawCallbackTabs {
   query: (queryInfo: { active?: boolean; currentWindow?: boolean }, cb?: (tabs: ExtensionTab[]) => void) => Promise<ExtensionTab[]> | void;
+  get: (tabId: number, cb?: (tab: ExtensionTab) => void) => Promise<ExtensionTab> | void;
+  create: (createProperties: { url: string }, cb?: (tab: ExtensionTab) => void) => Promise<ExtensionTab> | void;
   sendMessage: (tabId: number, message: unknown, cb?: (res: unknown) => void) => Promise<unknown> | void;
   onActivated: ExtensionEvent<(activeInfo: { tabId: number; windowId: number }) => void>;
   onUpdated: ExtensionEvent<(tabId: number, changeInfo: { status?: string; url?: string }, tab: ExtensionTab) => void>;
@@ -54,6 +59,7 @@ interface RawCallbackTabs {
 interface RawWebExt {
   runtime: {
     lastError?: { message?: string };
+    getURL: (path: string) => string;
     onMessage: WebExtApi['runtime']['onMessage'];
     sendMessage: (message: unknown, cb?: (res: unknown) => void) => Promise<unknown> | void;
   };
@@ -85,6 +91,9 @@ export const ext: WebExtApi = {
     return {
       get lastError() {
         return raw.runtime.lastError;
+      },
+      getURL(path: string) {
+        return raw.runtime.getURL(path);
       },
       onMessage: raw.runtime.onMessage,
       sendMessage<T = unknown>(message: unknown): Promise<T> {
@@ -123,6 +132,44 @@ export const ext: WebExtApi = {
               }
             });
             if (isPromiseLike<ExtensionTab[]>(maybePromise)) {
+              maybePromise.then(resolve, reject);
+            }
+          } catch (error) {
+            reject(error);
+          }
+        });
+      },
+      get(tabId: number) {
+        return new Promise<ExtensionTab>((resolve, reject) => {
+          try {
+            const maybePromise = raw.tabs.get(tabId, (tab: ExtensionTab) => {
+              const err = raw.runtime.lastError;
+              if (err?.message) {
+                reject(new Error(err.message));
+              } else {
+                resolve(tab);
+              }
+            });
+            if (isPromiseLike<ExtensionTab>(maybePromise)) {
+              maybePromise.then(resolve, reject);
+            }
+          } catch (error) {
+            reject(error);
+          }
+        });
+      },
+      create(createProperties: { url: string }) {
+        return new Promise<ExtensionTab>((resolve, reject) => {
+          try {
+            const maybePromise = raw.tabs.create(createProperties, (tab: ExtensionTab) => {
+              const err = raw.runtime.lastError;
+              if (err?.message) {
+                reject(new Error(err.message));
+              } else {
+                resolve(tab);
+              }
+            });
+            if (isPromiseLike<ExtensionTab>(maybePromise)) {
               maybePromise.then(resolve, reject);
             }
           } catch (error) {

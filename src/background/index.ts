@@ -8,7 +8,7 @@ if (ext.sidePanel?.setPanelBehavior) {
   });
 }
 
-// Firefox / Zen Browser & older Chromium: open sidebar explicitly on icon click.
+// Firefox / Zen Browser, older Chromium, and Firefox for Android fallback.
 ext.action?.onClicked.addListener((tab) => {
   if (ext.sidebarAction?.open) {
     ext.sidebarAction.open().catch(() => {
@@ -20,7 +20,15 @@ ext.action?.onClicked.addListener((tab) => {
     ext.sidePanel.open({ windowId: tab.windowId }).catch(() => {
       // Ignore if host disallows programmatic open.
     });
+    return;
   }
+  // Firefox for Android has no sidebar API: open the report UI in its own tab,
+  // pinned to the originating tab ID so it scans the page the user tapped from.
+  const query = tab.id !== undefined ? `?tabId=${encodeURIComponent(String(tab.id))}` : '';
+  const url = ext.runtime.getURL(`sidepanel.html${query}`);
+  ext.tabs.create({ url }).catch(() => {
+    // Ignore if host disallows opening an extension tab.
+  });
 });
 
 function broadcastTabChange(tabId: number, url?: string): void {
