@@ -272,4 +272,15 @@ describe('core rule engine', () => {
       expect(Number(issue.metrics.contrastRatio)).toBeLessThan(Number(issue.metrics.requiredRatio));
     }
   });
+
+  it('collision: ignores normal-flow block boxes wrapping around a CSS float sidebar', () => {
+    document.body.innerHTML = `
+      <aside style="float: right;"><div id="sidebar-title">Part of a series</div></aside>
+      <p id="lead-para">Software testing wraps cleanly around the floated sidebar.</p>
+    `;
+    stubRect(document.getElementById('sidebar-title')!, makeRect(800, 20, 260, 24));
+    stubRect(document.getElementById('lead-para')!, makeRect(20, 20, 1040, 80));
+
+    expect(collisionRule.run(makeCtx())).toHaveLength(0);
+  });
 });

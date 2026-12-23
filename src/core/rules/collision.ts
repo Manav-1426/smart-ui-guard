@@ -22,6 +22,19 @@ interface Candidate {
   label: string;
   isInline: boolean;
   blockParent: Element | null;
+  floatRoot: Element | null;
+}
+
+function getNearestFloatRoot(el: Element, win: Window): Element | null {
+  let current: Element | null = el;
+  while (current && current.tagName.toLowerCase() !== 'body') {
+    const floatVal = win.getComputedStyle(current).float;
+    if (floatVal === 'left' || floatVal === 'right') {
+      return current;
+    }
+    current = current.parentElement;
+  }
+  return null;
 }
 
 function getNearestBlockContainer(el: Element, win: Window): Element | null {
@@ -83,6 +96,7 @@ export const collisionRule: GuardRule = {
         label: getReadableLabel(el),
         isInline,
         blockParent: isInline ? getNearestBlockContainer(el, ctx.win) : null,
+        floatRoot: getNearestFloatRoot(el, ctx.win),
       });
     }
 
@@ -107,6 +121,11 @@ export const collisionRule: GuardRule = {
         // Two static inline spans wrapping inside the same block flow share
         // multi-line bounding boxes without visually overlapping each other.
         if (a.isInline && b.isInline && a.blockParent !== null && a.blockParent === b.blockParent) {
+          continue;
+        }
+        // Normal-flow block boxes extend underneath CSS floats even though their
+        // line boxes wrap cleanly around the float without visual overlap.
+        if (a.floatRoot !== b.floatRoot && (a.floatRoot !== null || b.floatRoot !== null)) {
           continue;
         }
 
